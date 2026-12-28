@@ -130,4 +130,3 @@ class Eula:
     def handle_key(self, key, scancode, action, mods, window=None):
         """Handle keyboard input."""
         pass
-

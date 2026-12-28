@@ -1,6 +1,6 @@
 from enum import Enum
 from render_text import TextRenderer
-from helpers import draw_rect, draw_texture, calculate_text_width, resource_path
+from helpers import draw_rect, draw_texture, draw_textured_rect, calculate_text_width, resource_path
 from helpers import get_offsets
 from view_constants import ViewConstants
 import math
@@ -8,6 +8,9 @@ import time
 import gl_wrapper as gl
 from icon import IconConstants
 from pathlib import Path
+from PIL import ImageFont
+
+from helpers import _measure_text
 
 class WelcomeConstants(Enum):
     """Welcome screen configuration constants with modern premium design."""
@@ -18,7 +21,10 @@ class WelcomeConstants(Enum):
     TEXT_BODY = (74, 85, 104, 255)  # Medium gray for body #4a5568
     TEXT_ACCENT = (21, 101, 192, 255)  # Blue accent color
     TEXT_LINK = (21, 101, 192, 255)  # Blue link color
-    
+    TITLE_FONT_SIZE = 20
+    SUBTITLE_FONT_SIZE = 16
+    EULA_FONT_SIZE = 11
+
     # Feature card colors
     FEATURE_CARD_BG = (1, 1, 1, 1) 
     FEATURE_CARD_BORDER = (1, 1, 1, 1) 
@@ -28,7 +34,7 @@ class WelcomeConstants(Enum):
     # Hero section
     HERO_ICON_SIZE = 180  # Icon size
     HERO_ICON_Y_OFFSET = 40  # From top of card (moved up from 60)
-    TITLE_Y_OFFSET = 220  # Title position from card top
+    TITLE_Y_OFFSET = 250  # Title position from card top
     SUBTITLE_Y_OFFSET = 290  # Subtitle position from card top
 
     # Feature cards grid
@@ -54,17 +60,19 @@ class WelcomeConstants(Enum):
     # Feature cards data (emoji, title, description)
 
     # Text image assets
-    TITLE_IMAGE = "Assets/app_name.png"
-    SUBTITLE_IMAGE = "Assets/welcome_subtitle.png"
-    EULA_PART1_IMAGE = "Assets/EULA_WELCOME_TEXT.png"
-    #EULA_PART2_IMAGE = "Assets/EULA_LINK_WELCOME.png"
-
-class FeatureTextConstants(Enum):
-    FEATURE_SPREADSHEETS_IMAGE = "Assets/spreadsheets_welcome_feature_card_text.png"
-
+    TITLE_TEXT = "Arrange"
+    SUBTITLE_TEXT = "Merge, Split, Arrange PDF Files"
+    EULA_TEXT = "By using Arrange, you agree to the EULA."
+   
+    # Pillar cutouts
+    PILLAR_WIDTH = 50       # Width of the main vertical shaft
+    PILLAR_MARGIN_X = 40    # Distance from the left/right edge of the white card
+    PILLAR_MARGIN_Y = 50    # Distance from the top/bottom edge of the white card
+    PILLAR_CAP_EXTRA = 16   # How much wider the top cap and bottom base are (8px per side)
+    PILLAR_CAP_HEIGHT = 14  # Thickness of the top cap and bottom base
 
 class FeatureImageConstants(Enum):
-    FEATURE_SPREADSHEETS_IMAGE = 'Assets/folder_spreadsheet.png'
+    FEATURE_PDF_IMAGE = 'Assets/pdf_icon.png'
 
 
 class GettingStarted:
@@ -78,6 +86,12 @@ class GettingStarted:
         """
         # Create our word-drawing helper
         self.text_renderer = TextRenderer()
+
+        font_name = ViewConstants.FONT_TYPE.value
+        self.title_font = ImageFont.truetype(font_name, WelcomeConstants.TITLE_FONT_SIZE.value)
+        self.subtitle_font = ImageFont.truetype(font_name, WelcomeConstants.SUBTITLE_FONT_SIZE.value)
+        self.eula_font = ImageFont.truetype(font_name, WelcomeConstants.EULA_FONT_SIZE.value)
+        
         self.scroll_offset = 0  # No scrolling on welcome screen
         # Store background reference for text cutouts
         self.background = background
@@ -89,19 +103,78 @@ class GettingStarted:
         self.text_textures = {}
         self.load_resources()
 
+
+
+    def _draw_bg_cutout_rect(self, x: float, y: float, w: float, h: float):
+        """Draw a rectangle showing the exact matching slice of the background image."""
+        if self.background is None:
+            return
+
+        # The full background texture spans from SIDEBAR_WIDTH to the right edge of the window
+        bg_x = ViewConstants.SIDEBAR_WIDTH.value
+        bg_w = ViewConstants.BG_WIDTH.value
+        bg_h = ViewConstants.WINDOW_HEIGHT.value
+
+        # Convert screen pixels (x, y, w, h) to texture coordinates (0.0 to 1.0).
+        # V is flipped (1.0 - ...) to match draw_texture() in helpers.py.
+        u0 = (x - bg_x) / bg_w
+        u1 = (x + w - bg_x) / bg_w
+        v_top = 1.0 - (y / bg_h)
+        v_bottom = 1.0 - ((y + h) / bg_h)
+
+        gl.color_4f(1, 1, 1, 1)
+        gl.enable(gl.GLConstants.TEXTURE_2D)
+        gl.enable(gl.GLConstants.BLEND)
+        gl.blend(sfactor=gl.GLConstants.SRC_ALPHA, dfactor=gl.GLConstants.ONE_MINUS_SRC_ALPHA)
+        gl.bind_texture(gl.GLConstants.TEXTURE_2D, self.background.texture_id)
+
+        draw_textured_rect(x, y, w, h, ((u0, v_top), (u1, v_top), (u1, v_bottom), (u0, v_bottom)))
+
+        gl.disable(gl.GLConstants.BLEND)
+        gl.disable(gl.GLConstants.TEXTURE_2D)
+
+
+
+    def _draw_pillar(self, x: float, y: float, shaft_w: float, total_h: float):
+        """Draw a pillar cutout made of a top cap, vertical shaft, and bottom base."""
+        cap_extra = WelcomeConstants.PILLAR_CAP_EXTRA.value
+        cap_h = WelcomeConstants.PILLAR_CAP_HEIGHT.value
+        cap_x = x - (cap_extra // 2)
+        cap_w = shaft_w + cap_extra
+
+        # Top cap
+        self._draw_bg_cutout_rect(cap_x, y, cap_w, cap_h)
+        # Main vertical shaft
+        self._draw_bg_cutout_rect(x, y + cap_h, shaft_w, total_h - (cap_h * 2))
+        # Bottom base
+        self._draw_bg_cutout_rect(cap_x, y + total_h - cap_h, cap_w, cap_h)
+
+
+    def draw_pillars(self):
+        """Draw matching left and right pillar cutouts inside the white card."""
+        card_x = ViewConstants.CARD_X.value
+        card_y = ViewConstants.CARD_Y.value
+        card_w = ViewConstants.CARD_WIDTH.value
+        card_h = ViewConstants.CARD_HEIGHT.value
+
+        pillar_w = WelcomeConstants.PILLAR_WIDTH.value
+        margin_x = WelcomeConstants.PILLAR_MARGIN_X.value
+        margin_y = WelcomeConstants.PILLAR_MARGIN_Y.value
+        pillar_h = card_h - (margin_y * 2)
+
+        left_x = card_x + margin_x
+        right_x = card_x + card_w - margin_x - pillar_w
+        top_y = card_y + margin_y
+
+        self._draw_pillar(left_x, top_y, pillar_w, pillar_h)
+        self._draw_pillar(right_x, top_y, pillar_w, pillar_h)
+
+
     def load_resources(self):
         self.hero_icon = gl.load_texture(resource_path(IconConstants.ICON_PATH.value), transpose = True)
-  
-        self.title = gl.load_texture(resource_path(WelcomeConstants.TITLE_IMAGE.value), transpose = True)
-        self.subtitle = gl.load_texture(resource_path(WelcomeConstants.SUBTITLE_IMAGE.value), transpose = True)
-        self.eula_1 = gl.load_texture(resource_path(WelcomeConstants.EULA_PART1_IMAGE.value), transpose = True)
-        #self.eula_2 = gl.load_texture(resource_path(WelcomeConstants.EULA_PART2_IMAGE.value), transpose = True)
 
         for const in FeatureImageConstants:
             self.icon_textures[const.name] = gl.load_texture(resource_path(const.value), transpose = True)
-
-        for const in FeatureTextConstants:
-            self.text_textures[const.name] = gl.load_texture(resource_path(const.value), transpose = True)
 
 
     def get_data(self):
@@ -122,76 +195,60 @@ class GettingStarted:
         )
 
     def draw_title(self, offsets: float):
-        self.TITLE_WIDTH = self.title[1].width
+        text = WelcomeConstants.TITLE_TEXT.value
+        self.TITLE_WIDTH, _ = _measure_text(text, self.title_font)
         self.TITLE_X = ViewConstants.CARD_X.value + (ViewConstants.CARD_WIDTH.value // 2) - (self.TITLE_WIDTH // 2)
         title_x = self.TITLE_X
         title_y = ViewConstants.CARD_Y.value + WelcomeConstants.TITLE_Y_OFFSET.value
 
-        # Draw title as texture
-        draw_texture(
-            self.title[0],
+        self.text_renderer.font = self.title_font
+        self.text_renderer.draw_text_over_image(
+            text,
             title_x,
             title_y,
-            self.TITLE_WIDTH,
-            self.title[1].height
+            ViewConstants.WINDOW_WIDTH.value,
+            ViewConstants.WINDOW_HEIGHT.value,
+            color=WelcomeConstants.TEXT_TITLE.value,
         )
 
     def draw_subtitle(self, offsets: float):
-        # Draw subtitle as texture
-        self.SUBTITLE_WIDTH = self.subtitle[1].width/WelcomeConstants.SUBTITLE_SCALE.value
-        self.TITLE_CENTER = self.TITLE_X - (self.TITLE_WIDTH / 2)
-        self.SUBTITLE_X = self.TITLE_X - self.SUBTITLE_WIDTH // 2 + (self.TITLE_WIDTH // 2) 
-
-        subtitle_x = self.SUBTITLE_X
+        text = WelcomeConstants.SUBTITLE_TEXT.value
+        self.SUBTITLE_WIDTH, _ = _measure_text(text, self.subtitle_font)
+        self.SUBTITLE_X = self.TITLE_X + (self.TITLE_WIDTH // 2) - (self.SUBTITLE_WIDTH // 2)
         subtitle_y = ViewConstants.CARD_Y.value + WelcomeConstants.SUBTITLE_Y_OFFSET.value
 
-        draw_texture(
-            self.subtitle[0],
-            subtitle_x,
+        self.text_renderer.font = self.subtitle_font
+        self.text_renderer.draw_text_over_image(
+            text,
+            self.SUBTITLE_X,
             subtitle_y,
-            self.SUBTITLE_WIDTH,
-            self.subtitle[1].height/WelcomeConstants.SUBTITLE_SCALE.value
+            ViewConstants.WINDOW_WIDTH.value,
+            ViewConstants.WINDOW_HEIGHT.value,
+            color=WelcomeConstants.TEXT_SUBTITLE.value,
         )
 
     def draw_eula(self):
+        text = WelcomeConstants.EULA_TEXT.value
+        text_w, text_h = _measure_text(text, self.eula_font)
 
-        # Calculate widths
-        before_width = self.eula_1[1].width/WelcomeConstants.EULA_IMG_SCALE.value
-        link_width = self.eula_1[1].width/WelcomeConstants.EULA_IMG_SCALE.value
-        full_width = before_width + link_width
+        start_x = ViewConstants.CARD_X.value + (ViewConstants.CARD_WIDTH.value - text_w) // 2
+        eula_y = ViewConstants.CARD_Y.value + WelcomeConstants.EULA_Y_OFFSET.value
 
-
-        # Center the entire text
-        start_x = ViewConstants.CARD_X.value + (ViewConstants.CARD_WIDTH.value - full_width) // 2 - 50
-        eula_y = ViewConstants.CARD_Y.value + WelcomeConstants.EULA_Y_OFFSET.value 
-
-        # Draw "By using ... you agree to the " as texture
-        draw_texture(
-            self.eula_1[0],
+        self.text_renderer.font = self.eula_font
+        self.text_renderer.draw_text_over_image(
+            text,
             start_x,
             eula_y,
-            before_width,
-            self.eula_1[1].height/WelcomeConstants.EULA_IMG_SCALE.value
+            ViewConstants.WINDOW_WIDTH.value,
+            ViewConstants.WINDOW_HEIGHT.value,
+            color=WelcomeConstants.TEXT_LINK.value,
         )
 
-        link_x = start_x + before_width
-        
-        '''
-        # Draw "end user license agreement." as texture
-        
-        draw_texture(
-            self.eula_1[0],
-            link_x,
-            eula_y,
-            link_width,
-            self.eula_1[1].height/WelcomeConstants.EULA_IMG_SCALE.value
-        )
-        '''
-        # Store EULA link bounds for click detection (only the link text is clickable)
+        # Keep click bounds in sync for handle_click()
         self.eula_x = start_x
         self.eula_y = eula_y
-        self.eula_width = link_width
-        self.eula_height = self.eula_1[1].height
+        self.eula_width = text_w
+        self.eula_height = text_h
 
     def draw(self):
         """Show the welcome screen with modern premium design."""
@@ -202,6 +259,8 @@ class GettingStarted:
         float_offset = math.sin(elapsed * 2) * 5  # Float up/down 5 pixels
         offsets = get_offsets(WelcomeConstants.THICKNESS.value)
 
+        self.draw_pillars()
+        
         self.draw_hero_icon(float_offset)
 
         # Draw title as texture
@@ -251,10 +310,7 @@ class GettingStarted:
             icon_y = y + 20
             # Calculate icon dimensions and position first (used for title centering)
 
-            if title in (FeatureImageConstants.FEATURE_SPREADSHEETS_IMAGE.name):
-                icon_y = y + 12
-
-            icon_x = x + (card_width // 2) + (icon_width // 2) - 10
+            icon_x = self.SUBTITLE_X + (self.SUBTITLE_WIDTH // 2) - (icon_width // 2)
 
             draw_texture(
                 self.icon_textures[title][0],

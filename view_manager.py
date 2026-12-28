@@ -2,11 +2,21 @@ from typing import Dict, Any
 from enum import Enum
 from welcome import GettingStarted
 from eula import Eula
+
+from merge import Merge
+from split import Split
+from arrange import Arrange
+from history import History 
+
 #from mock_data_source import MockDataSource
 
 
 class Views(Enum):
     WELCOME = GettingStarted
+    MERGE = Merge
+    SPLIT = Split
+    ARRANGE = Arrange
+    HISTORY = History 
     EULA = Eula
 
 class ViewManager:

@@ -9,6 +9,11 @@ import sys
 import os
 from view_constants import ViewConstants
 
+
+def _measure_text(text: str, font):
+    bbox = font.getbbox(text)
+    return bbox[2] - bbox[0], bbox[3] - bbox[1]
+
 def resource_path(relative_path: str) -> str:
     """Get absolute path to resource, works for dev and PyInstaller.
 

@@ -300,8 +300,7 @@ class TextRenderer:
         glBindVertexArray(0)
         glBindTexture(GL_TEXTURE_2D, 0)
 
-        if delete_tex:
-            glDeleteTextures([tex_id])
+
 
         if prog is not None:
             glUseProgram(0)
@@ -322,6 +321,9 @@ class TextRenderer:
 
         gl.disable(TextConstants.cap_blend.value)
         gl.disable(TextConstants.cap_texture.value)
+        if delete_tex:
+            glDeleteTextures([tex_id])
+
 
     def draw_text_over_image__test(self,
                              text,
