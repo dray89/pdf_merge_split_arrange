@@ -22,8 +22,18 @@ class FileManager:
             if path not in self.selected_files:
                 self.selected_files.append(path)
 
-    def open_single_file_dialog(self):
-        pass
+    def open_single_file_dialog(self, title: str = "Select a PDF file"):
+            root = tk.Tk()
+            root.withdraw()                    # Hide the blank Tk window
+            root.attributes("-topmost", True)  # Keep dialog above the GLFW window
+            path = filedialog.askopenfilename(
+                title=title,
+                filetypes=[("PDF files", "*.pdf"), ("All files", "*.*")],
+            )
+            root.destroy()
+
+            if path:
+                self.selected_files = [path]
 
     def merge(self):
         """Prompt for a save location and merge self.selected_files in order."""
