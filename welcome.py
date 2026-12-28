@@ -1,6 +1,6 @@
 from enum import Enum
 from render_text import TextRenderer
-from helpers import draw_rect, draw_texture, draw_bg_cutout_rect, calculate_text_width, resource_path
+from helpers import draw_rect, draw_gradient_rect, draw_texture, draw_bg_cutout_rect, calculate_text_width, resource_path
 from helpers import get_offsets
 from view_constants import ViewConstants
 import math
@@ -71,6 +71,30 @@ class WelcomeConstants(Enum):
     PILLAR_CAP_EXTRA = 16   # How much wider the top cap and bottom base are (8px per side)
     PILLAR_CAP_HEIGHT = 14  # Thickness of the top cap and bottom base
 
+    # Pillar 3D shading
+    PILLAR_SHADOW_MULTIPLIER = 0.35   # Multiplier to darken sampled background RGB
+    PILLAR_SHADOW_ALPHA = 0.55        # Opacity of shadow edges (0-1)
+    PILLAR_LIGHT_MULTIPLIER = 1.25    # Multiplier to brighten sampled background RGB
+    PILLAR_LIGHT_BOOST = 0.15         # Additive boost for highlight tint
+    PILLAR_LIGHT_ALPHA = 0.35         # Opacity of highlight edges (0-1)
+    PILLAR_CAP_SHADOW_SIZE = 6        # Inner shadow/highlight width on caps (px)
+    PILLAR_SHAFT_SHADOW_SIZE = 12     # Inner shadow/highlight width on shaft (px)
+
+    # Hero icon 3D shading (floating shadow + subtle halo)
+    HERO_SHADOW_COLOR = (0.05, 0.07, 0.12)  # Cool slate tint (R, G, B in 0-1)
+    HERO_SHADOW_ALPHA = 0.5                # Peak opacity of floor shadow (0-1)
+    HERO_SHADOW_Y_OFFSET = 14               # Gap below resting icon bottom (px)
+    HERO_SHADOW_RADIUS_X = 68               # Base horizontal shadow radius (px)
+    HERO_SHADOW_RADIUS_Y = 12               # Base vertical shadow radius (px)
+    HERO_SHADOW_SEGMENTS = 48               # Smoothness of ellipse fan
+    HERO_SHADOW_FLOAT_SCALE = 0.07         # Scale change per px of float_offset
+    HERO_HALO_RADIUS_EXTRA = 28             # Extra padding for halo behind icon (px)
+    HERO_HALO_ALPHA = 0.18                  # Subtle depth shading behind icon (0-1)
+
+
+    HERO_HALO_OFFSET_X = 6   # Positive = right
+    HERO_HALO_OFFSET_Y = 8   # Positive = down
+
 class FeatureImageConstants(Enum):
     FEATURE_PDF_IMAGE = 'Assets/pdf_icon.png'
 
@@ -104,19 +128,82 @@ class GettingStarted:
         self.load_resources()
 
 
+    def _draw_cutout_3d_overlay(self, x: float, y: float, w: float, h: float, shadow_size: float = 10):
+        """Add subtle 3D inner-shadow shading tinted to the local background color."""
+        if self.background is None:
+            return
+
+        r, g, b, _ = self.background.sample_color_at(int(x + w / 2), int(y + h / 2))
+        r, g, b = r / 255.0, g / 255.0, b / 255.0
+
+        shadow_mult = WelcomeConstants.PILLAR_SHADOW_MULTIPLIER.value
+        shadow_alpha = WelcomeConstants.PILLAR_SHADOW_ALPHA.value
+        light_mult = WelcomeConstants.PILLAR_LIGHT_MULTIPLIER.value
+        light_boost = WelcomeConstants.PILLAR_LIGHT_BOOST.value
+        light_alpha = WelcomeConstants.PILLAR_LIGHT_ALPHA.value
+
+        dark = (r * shadow_mult, g * shadow_mult, b * shadow_mult, shadow_alpha)
+        dark_clear = (r * shadow_mult, g * shadow_mult, b * shadow_mult, 0.0)
+        light = (
+            min(1.0, r * light_mult + light_boost),
+            min(1.0, g * light_mult + light_boost),
+            min(1.0, b * light_mult + light_boost),
+            light_alpha,
+        )
+        light_clear = (light[0], light[1], light[2], 0.0)
+
+        gl.enable(gl.GLConstants.BLEND)
+        gl.blend(sfactor=gl.GLConstants.SRC_ALPHA, dfactor=gl.GLConstants.ONE_MINUS_SRC_ALPHA)
+
+        # Top inner shadow (dark -> transparent)
+        s = min(shadow_size, h)
+        draw_gradient_rect(x, y, w, s, dark, dark_clear)
+
+        # Bottom subtle highlight (transparent -> light)
+        draw_gradient_rect(x, y + h - s, w, s, light_clear, light)
+
+        # Left inner shadow (horizontal gradient: dark -> transparent)
+        sw = min(shadow_size, w)
+        gl.begin(gl.GLConstants.QUADS)
+        gl.color_4f(*dark);       gl.vertex_2f(x, y)
+        gl.color_4f(*dark_clear); gl.vertex_2f(x + sw, y)
+        gl.color_4f(*dark_clear); gl.vertex_2f(x + sw, y + h)
+        gl.color_4f(*dark);       gl.vertex_2f(x, y + h)
+        gl.end()
+
+        # Right subtle highlight (horizontal gradient: transparent -> light)
+        gl.begin(gl.GLConstants.QUADS)
+        gl.color_4f(*light_clear); gl.vertex_2f(x + w - sw, y)
+        gl.color_4f(*light);       gl.vertex_2f(x + w, y)
+        gl.color_4f(*light);       gl.vertex_2f(x + w, y + h)
+        gl.color_4f(*light_clear); gl.vertex_2f(x + w - sw, y + h)
+        gl.end()
+
+        gl.disable(gl.GLConstants.BLEND)
+
     def _draw_pillar(self, x: float, y: float, shaft_w: float, total_h: float):
         """Draw a pillar cutout made of a top cap, vertical shaft, and bottom base."""
         cap_extra = WelcomeConstants.PILLAR_CAP_EXTRA.value
         cap_h = WelcomeConstants.PILLAR_CAP_HEIGHT.value
         cap_x = x - (cap_extra // 2)
         cap_w = shaft_w + cap_extra
+        cap_shadow = WelcomeConstants.PILLAR_CAP_SHADOW_SIZE.value
+        shaft_shadow = WelcomeConstants.PILLAR_SHAFT_SHADOW_SIZE.value
 
         # Top cap
         draw_bg_cutout_rect(self.background, cap_x, y, cap_w, cap_h)
+        self._draw_cutout_3d_overlay(cap_x, y, cap_w, cap_h, shadow_size=cap_shadow)
+
         # Main vertical shaft
-        draw_bg_cutout_rect(self.background, x, y + cap_h, shaft_w, total_h - (cap_h * 2))
+        shaft_y = y + cap_h
+        shaft_h = total_h - (cap_h * 2)
+        draw_bg_cutout_rect(self.background, x, shaft_y, shaft_w, shaft_h)
+        self._draw_cutout_3d_overlay(x, shaft_y, shaft_w, shaft_h, shadow_size=shaft_shadow)
+
         # Bottom base
-        draw_bg_cutout_rect(self.background, cap_x, y + total_h - cap_h, cap_w, cap_h)
+        base_y = y + total_h - cap_h
+        draw_bg_cutout_rect(self.background, cap_x, base_y, cap_w, cap_h)
+        self._draw_cutout_3d_overlay(cap_x, base_y, cap_w, cap_h, shadow_size=cap_shadow)
 
     def draw_pillars(self):
         """Draw matching left and right pillar cutouts inside the white card."""
@@ -148,19 +235,93 @@ class GettingStarted:
     def get_data(self):
         return 
 
+    def _draw_soft_ellipse(
+        self,
+        cx: float,
+        cy: float,
+        rx: float,
+        ry: float,
+        color: tuple,
+        alpha: float,
+        segments: int,
+    ):
+        """Draw a radially faded ellipse using a triangle fan."""
+        r, g, b = color
+        gl.enable(gl.GLConstants.BLEND)
+        gl.blend(sfactor=gl.GLConstants.SRC_ALPHA, dfactor=gl.GLConstants.ONE_MINUS_SRC_ALPHA)
+
+        gl.begin(gl.GLConstants.TRIANGLE_FAN)
+        gl.color_4f(r, g, b, alpha)
+        gl.vertex_2f(cx, cy)
+
+        gl.color_4f(r, g, b, 0.0)
+        for i in range(segments + 1):
+            angle = (2.0 * math.pi * i) / segments
+            gl.vertex_2f(cx + math.cos(angle) * rx, cy + math.sin(angle) * ry)
+        gl.end()
+
+        gl.disable(gl.GLConstants.BLEND)
+
     def draw_hero_icon(self, float_offset: float):
         # Draw hero icon (truly centered horizontally)
-        icon_x = ViewConstants.CARD_X.value + (ViewConstants.CARD_WIDTH.value // 2) - (WelcomeConstants.HERO_ICON_SIZE.value // 2)
-        icon_y = ViewConstants.CARD_Y.value + WelcomeConstants.HERO_ICON_Y_OFFSET.value + float_offset
+        icon_size = WelcomeConstants.HERO_ICON_SIZE.value
+        icon_x = ViewConstants.CARD_X.value + (ViewConstants.CARD_WIDTH.value // 2) - (icon_size // 2)
+        base_icon_y = ViewConstants.CARD_Y.value + WelcomeConstants.HERO_ICON_Y_OFFSET.value
+        icon_y = base_icon_y + float_offset
+        center_x = icon_x + icon_size / 2
+        center_y = icon_y + icon_size / 2
 
-        # Icon emoji (centered, drawn on top of palm tree)
+        shadow_color = WelcomeConstants.HERO_SHADOW_COLOR.value
+        segments = WelcomeConstants.HERO_SHADOW_SEGMENTS.value
+
+
+        # Subtle radial depth halo floating behind the icon
+        halo_radius = (icon_size / 2) + WelcomeConstants.HERO_HALO_RADIUS_EXTRA.value
+        self._draw_soft_ellipse(
+            center_x + WelcomeConstants.HERO_HALO_OFFSET_X.value,
+            center_y + WelcomeConstants.HERO_HALO_OFFSET_Y.value,
+            halo_radius,
+            halo_radius,
+            shadow_color,
+            WelcomeConstants.HERO_HALO_ALPHA.value,
+            segments,
+        )
+
+        # Grounded drop shadow that reacts to float_offset (smaller/darker when closer)
+        shadow_scale = 1.0 + (float_offset * WelcomeConstants.HERO_SHADOW_FLOAT_SCALE.value)
+        shadow_alpha = max(0.0, min(1.0, WelcomeConstants.HERO_SHADOW_ALPHA.value * shadow_scale))
+        shadow_y = base_icon_y + icon_size + WelcomeConstants.HERO_SHADOW_Y_OFFSET.value
+        self._draw_soft_ellipse(
+            center_x,
+            shadow_y,
+            WelcomeConstants.HERO_SHADOW_RADIUS_X.value * shadow_scale,
+            WelcomeConstants.HERO_SHADOW_RADIUS_Y.value * shadow_scale,
+            shadow_color,
+            shadow_alpha,
+            segments,
+        )
+
+        # Icon emoji (centered, drawn on top of shading)
         draw_texture(
             self.hero_icon[0],
             icon_x,
             icon_y,
-            WelcomeConstants.HERO_ICON_SIZE.value,
-            WelcomeConstants.HERO_ICON_SIZE.value
+            icon_size,
+            icon_size
         )
+
+
+               # Inner contact shadow core for stronger 3D pop
+        self._draw_soft_ellipse(
+            center_x,
+            shadow_y,
+            WelcomeConstants.HERO_SHADOW_RADIUS_X.value * shadow_scale * 0.5,
+            WelcomeConstants.HERO_SHADOW_RADIUS_Y.value * shadow_scale * 0.55,
+            shadow_color,
+            shadow_alpha * 0.85,
+            segments,
+        )
+
 
     def draw_title(self, offsets: float):
         text = WelcomeConstants.TITLE_TEXT.value

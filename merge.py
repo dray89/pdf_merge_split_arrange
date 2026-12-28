@@ -23,12 +23,4 @@ class Merge(PdfViewBase):
 
     def merge_pdfs(self): #needs to be ordered 
         # Note: older versions use `import fitz`
-        pdf_files = self.pdf_files
-        merged_doc = pymupdf.open()  # Create a new empty PDF
-
-        for file in pdf_files:
-            with pymupdf.open(file) as doc:
-                merged_doc.insert_pdf(doc)
-
-        merged_doc.save("merged_output.pdf")
-        merged_doc.close()
+        return self.file_manager.merge()
