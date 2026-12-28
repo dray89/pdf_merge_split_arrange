@@ -1,6 +1,6 @@
 from enum import Enum
 from render_text import TextRenderer
-from helpers import draw_rect, draw_texture, draw_textured_rect, calculate_text_width, resource_path
+from helpers import draw_rect, draw_texture, draw_bg_cutout_rect, calculate_text_width, resource_path
 from helpers import get_offsets
 from view_constants import ViewConstants
 import math
@@ -104,37 +104,6 @@ class GettingStarted:
         self.load_resources()
 
 
-
-    def _draw_bg_cutout_rect(self, x: float, y: float, w: float, h: float):
-        """Draw a rectangle showing the exact matching slice of the background image."""
-        if self.background is None:
-            return
-
-        # The full background texture spans from SIDEBAR_WIDTH to the right edge of the window
-        bg_x = ViewConstants.SIDEBAR_WIDTH.value
-        bg_w = ViewConstants.BG_WIDTH.value
-        bg_h = ViewConstants.WINDOW_HEIGHT.value
-
-        # Convert screen pixels (x, y, w, h) to texture coordinates (0.0 to 1.0).
-        # V is flipped (1.0 - ...) to match draw_texture() in helpers.py.
-        u0 = (x - bg_x) / bg_w
-        u1 = (x + w - bg_x) / bg_w
-        v_top = 1.0 - (y / bg_h)
-        v_bottom = 1.0 - ((y + h) / bg_h)
-
-        gl.color_4f(1, 1, 1, 1)
-        gl.enable(gl.GLConstants.TEXTURE_2D)
-        gl.enable(gl.GLConstants.BLEND)
-        gl.blend(sfactor=gl.GLConstants.SRC_ALPHA, dfactor=gl.GLConstants.ONE_MINUS_SRC_ALPHA)
-        gl.bind_texture(gl.GLConstants.TEXTURE_2D, self.background.texture_id)
-
-        draw_textured_rect(x, y, w, h, ((u0, v_top), (u1, v_top), (u1, v_bottom), (u0, v_bottom)))
-
-        gl.disable(gl.GLConstants.BLEND)
-        gl.disable(gl.GLConstants.TEXTURE_2D)
-
-
-
     def _draw_pillar(self, x: float, y: float, shaft_w: float, total_h: float):
         """Draw a pillar cutout made of a top cap, vertical shaft, and bottom base."""
         cap_extra = WelcomeConstants.PILLAR_CAP_EXTRA.value
@@ -143,12 +112,11 @@ class GettingStarted:
         cap_w = shaft_w + cap_extra
 
         # Top cap
-        self._draw_bg_cutout_rect(cap_x, y, cap_w, cap_h)
+        draw_bg_cutout_rect(self.background, cap_x, y, cap_w, cap_h)
         # Main vertical shaft
-        self._draw_bg_cutout_rect(x, y + cap_h, shaft_w, total_h - (cap_h * 2))
+        draw_bg_cutout_rect(self.background, x, y + cap_h, shaft_w, total_h - (cap_h * 2))
         # Bottom base
-        self._draw_bg_cutout_rect(cap_x, y + total_h - cap_h, cap_w, cap_h)
-
+        draw_bg_cutout_rect(self.background, cap_x, y + total_h - cap_h, cap_w, cap_h)
 
     def draw_pillars(self):
         """Draw matching left and right pillar cutouts inside the white card."""

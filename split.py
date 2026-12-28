@@ -1,6 +1,6 @@
 from enum import Enum
 from view_constants import ViewConstants
-
+from view_base_class import PdfViewBase
 
 class SplitConstants(Enum):
     """Split view configuration constants."""
@@ -8,13 +8,18 @@ class SplitConstants(Enum):
     START_X_OFFSET = 60
 
 
-class Split:
+
+class Split(PdfViewBase):
     """View for splitting a PDF file into separate pages or ranges."""
 
     def __init__(self, background=None):
-        self.background = background
-        self.scroll_offset = 0
-
+        super().__init__(
+            background=background,
+            allow_multiple=False,
+            btn_label="Select PDF",
+            dialog_title="Select a PDF file to split",
+        )
+    '''
     def get_data(self):
         return None
 
@@ -37,3 +42,4 @@ class Split:
     def handle_key(self, key, scancode, action, mods, window=None):
         """Handle keyboard input."""
         pass
+    '''

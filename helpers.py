@@ -9,6 +9,30 @@ import sys
 import os
 from view_constants import ViewConstants
 
+def draw_bg_cutout_rect(background, x: float, y: float, w: float, h: float):
+    """Draw a rectangle showing the exact matching slice of the background image."""
+    if background is None:
+        return
+
+    bg_x = ViewConstants.SIDEBAR_WIDTH.value
+    bg_w = ViewConstants.BG_WIDTH.value
+    bg_h = ViewConstants.WINDOW_HEIGHT.value
+
+    u0 = (x - bg_x) / bg_w
+    u1 = (x + w - bg_x) / bg_w
+    v_top = 1.0 - (y / bg_h)
+    v_bottom = 1.0 - ((y + h) / bg_h)
+
+    gl.color_4f(1, 1, 1, 1)
+    gl.enable(gl.GLConstants.TEXTURE_2D)
+    gl.enable(gl.GLConstants.BLEND)
+    gl.blend(sfactor=gl.GLConstants.SRC_ALPHA, dfactor=gl.GLConstants.ONE_MINUS_SRC_ALPHA)
+    gl.bind_texture(gl.GLConstants.TEXTURE_2D, background.texture_id)
+
+    draw_textured_rect(x, y, w, h, ((u0, v_top), (u1, v_top), (u1, v_bottom), (u0, v_bottom)))
+
+    gl.disable(gl.GLConstants.BLEND)
+    gl.disable(gl.GLConstants.TEXTURE_2D)
 
 def _measure_text(text: str, font):
     bbox = font.getbbox(text)

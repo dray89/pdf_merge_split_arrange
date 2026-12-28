@@ -1,4 +1,4 @@
-import fitz  # pymupdf
+import pymupdf
 import numpy as np
 import gl_wrapper as gl
 from helpers import draw_texture
@@ -10,10 +10,10 @@ def load_pdf_page_texture(pdf_path: str, page_index: int = 0, zoom: float = 1.5)
     Returns (texture_id, width, height).
     Call this once when a file/page changes. not every frame inside draw().
     """
-    doc = fitz.open(pdf_path)
+    doc = pymupdf.open(pdf_path)
     try:
         page = doc[page_index]
-        pix = page.get_pixmap(matrix=fitz.Matrix(zoom, zoom), alpha=True)
+        pix = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), alpha=True)
 
         # Convert pixmap bytes to an RGBA numpy array and flip vertically
         # to match the UV orientation used by helpers.draw_texture()
@@ -40,10 +40,10 @@ def merge_pdfs(pdf_paths: list[str], output_path: str) -> str:
     if len(pdf_paths) < 2:
         raise ValueError("Select at least two PDF files to merge.")
 
-    merged = fitz.open()
+    merged = pymupdf.open()
     try:
         for path in pdf_paths:
-            with fitz.open(path) as doc:
+            with pymupdf.open(path) as doc:
                 merged.insert_pdf(doc)
         merged.save(output_path)
         return output_path
