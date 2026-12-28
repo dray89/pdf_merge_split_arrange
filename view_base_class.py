@@ -56,11 +56,15 @@ class PdfViewBase:
         self.thumbnails = {}
         self.scrollbar = ScrollBar(self)
 
+
+        self.dragging_index = None
+        self.drag_offset_x = 0
+        self.drag_offset_y = 0
+        self.drag_mouse_x = 0
+        self.drag_mouse_y = 0
+
     def get_data(self):
         return None
-
-
-
 
     def _point_in_rect(self, x: float, y: float, rect) -> bool:
         if rect is None:
@@ -133,6 +137,40 @@ class PdfViewBase:
         col = index % cols
         return start_x + col * (thumb_w + gap_x), start_y + row * (thumb_h + gap_y)
 
+    def _draw_single_thumbnail(self, i: int, path: str, thumb_x: float, thumb_y: float):
+        """Draw one PDF thumbnail card, its first-page texture, and its caption."""
+        thumb_w = PdfViewConstants.THUMB_WIDTH.value
+        thumb_h = PdfViewConstants.THUMB_HEIGHT.value
+
+        draw_rect(thumb_x - 2, thumb_y - 2, thumb_w + 4, thumb_h + 4, (0.85, 0.87, 0.90, 1.0))
+        draw_rect(thumb_x, thumb_y, thumb_w, thumb_h, (1.0, 1.0, 1.0, 1.0))
+
+        thumb_data = self.thumbnails.get(path)
+        if thumb_data is not None:
+            tex_id, img_w, img_h = thumb_data
+            scale = min(thumb_w / img_w, thumb_h / img_h)
+            draw_w = img_w * scale
+            draw_h = img_h * scale
+            draw_x = thumb_x + (thumb_w - draw_w) / 2
+            draw_y = thumb_y + (thumb_h - draw_h) / 2
+            draw_pdf_page(tex_id, img_w, img_h, draw_x, draw_y, thumb_w, thumb_h)
+
+        name = os.path.basename(path)
+        if len(name) > 18:
+            name = name[:15] + "..."
+        caption = f"{i + 1}. {name}"
+        cap_w, _ = _measure_text(caption, self.font)
+        cap_x = thumb_x + (thumb_w - cap_w) // 2
+        self.text_renderer.font = self.font
+        self.text_renderer.draw_text_over_image(
+            caption,
+            cap_x,
+            thumb_y + thumb_h + 10,
+            ViewConstants.WINDOW_WIDTH.value,
+            ViewConstants.WINDOW_HEIGHT.value,
+            color=PdfViewConstants.TEXT_COLOR.value,
+        )
+
     def _draw_carousel(self):
         files = self.file_manager.selected_files
         if not files:
@@ -140,38 +178,31 @@ class PdfViewBase:
 
         thumb_w = PdfViewConstants.THUMB_WIDTH.value
         thumb_h = PdfViewConstants.THUMB_HEIGHT.value
+        hover_idx = (
+            self._get_thumbnail_index_at(self.drag_mouse_x, self.drag_mouse_y)
+            if self.dragging_index is not None
+            else None
+        )
 
         for i, path in enumerate(files):
             thumb_x, thumb_y = self._get_thumbnail_pos(i)
 
-            draw_rect(thumb_x - 2, thumb_y - 2, thumb_w + 4, thumb_h + 4, (0.85, 0.87, 0.90, 1.0))
-            draw_rect(thumb_x, thumb_y, thumb_w, thumb_h, (1.0, 1.0, 1.0, 1.0))
+            if i == self.dragging_index:
+                # Leave a light placeholder behind while dragging
+                draw_rect(thumb_x - 2, thumb_y - 2, thumb_w + 4, thumb_h + 4, (0.90, 0.92, 0.95, 1.0))
+                draw_rect(thumb_x, thumb_y, thumb_w, thumb_h, (0.96, 0.97, 0.98, 1.0))
+                continue
 
-            thumb_data = self.thumbnails.get(path)
-            if thumb_data is not None:
-                tex_id, img_w, img_h = thumb_data
-                scale = min(thumb_w / img_w, thumb_h / img_h)
-                draw_w = img_w * scale
-                draw_h = img_h * scale
-                draw_x = thumb_x + (thumb_w - draw_w) / 2
-                draw_y = thumb_y + (thumb_h - draw_h) / 2
-                draw_pdf_page(tex_id, img_w, img_h, draw_x, draw_y, thumb_w, thumb_h)
+            if hover_idx == i and hover_idx != self.dragging_index:
+                draw_rect(thumb_x - 4, thumb_y - 4, thumb_w + 8, thumb_h + 8, PdfViewConstants.BTN_COLOR.value)
 
-            name = os.path.basename(path)
-            if len(name) > 18:
-                name = name[:15] + "..."
-            caption = f"{i + 1}. {name}"
-            cap_w, _ = _measure_text(caption, self.font)
-            cap_x = thumb_x + (thumb_w - cap_w) // 2
-            self.text_renderer.font = self.font
-            self.text_renderer.draw_text_over_image(
-                caption,
-                cap_x,
-                thumb_y + thumb_h + 10,
-                ViewConstants.WINDOW_WIDTH.value,
-                ViewConstants.WINDOW_HEIGHT.value,
-                color=PdfViewConstants.TEXT_COLOR.value,
-            )
+            self._draw_single_thumbnail(i, path, thumb_x, thumb_y)
+
+        # Draw the dragged thumbnail last so it floats on top
+        if self.dragging_index is not None and 0 <= self.dragging_index < len(files):
+            drag_x = self.drag_mouse_x - self.drag_offset_x
+            drag_y = self.drag_mouse_y - self.drag_offset_y
+            self._draw_single_thumbnail(self.dragging_index, files[self.dragging_index], drag_x, drag_y)
 
     def handle_select_button_click(self, x: float, y: float) -> bool:
         btn_rect = (self.btn_x, self.btn_y, self.btn_w, self.btn_h)
@@ -194,11 +225,35 @@ class PdfViewBase:
         self._draw_carousel()
 
     def handle_click(self, x: float, y: float) -> str:
-        self.handle_select_button_click(x, y)
+        if self.handle_select_button_click(x, y):
+            return None
+
+        hit_idx = self._get_thumbnail_index_at(x, y)
+        if hit_idx is not None:
+            tx, ty = self._get_thumbnail_pos(hit_idx)
+            self.dragging_index = hit_idx
+            self.drag_offset_x = x - tx
+            self.drag_offset_y = y - ty
+            self.drag_mouse_x = x
+            self.drag_mouse_y = y
         return None
 
     def handle_mouse_move(self, x: float, y: float):
-        pass
+        if self.dragging_index is not None:
+            self.drag_mouse_x = x
+            self.drag_mouse_y = y
+
+    def handle_mouse_release(self, x: float, y: float):
+        if self.dragging_index is None:
+            return
+
+        target_idx = self._get_thumbnail_index_at(x, y)
+        if target_idx is not None and target_idx != self.dragging_index:
+            files = self.file_manager.selected_files
+            moved = files.pop(self.dragging_index)
+            files.insert(target_idx, moved)
+
+        self.dragging_index = None
 
     def handle_scroll(self, yoffset: float):
         _, max_scroll = self._get_scroll_metrics()
@@ -229,3 +284,14 @@ class PdfViewBase:
     def get_content_height(self) -> float:
         content_height, _ = self._get_scroll_metrics()
         return content_height
+
+
+    def _get_thumbnail_index_at(self, x: float, y: float):
+        """Return the index of the thumbnail under (x, y), or None."""
+        thumb_w = PdfViewConstants.THUMB_WIDTH.value
+        thumb_h = PdfViewConstants.THUMB_HEIGHT.value
+        for i in range(len(self.file_manager.selected_files)):
+            tx, ty = self._get_thumbnail_pos(i)
+            if self._point_in_rect(x, y, (tx, ty, thumb_w, thumb_h)):
+                return i
+        return None
