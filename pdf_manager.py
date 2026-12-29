@@ -3,7 +3,7 @@ import pymupdf
 import numpy as np
 import gl_wrapper as gl
 from helpers import draw_texture
-
+from pathlib import Path 
 
 def load_pdf_page_texture(pdf_path: str, page_index: int = 0, zoom: float = 1.5):
     """Render one PDF page and upload it as an OpenGL texture.
@@ -58,8 +58,10 @@ def split_pdfs(pdf_path, output_path, page_numbers_to_split):
     with pymupdf.open(pdf_path) as doc:
         total_pages = len(doc) #Get total number of pages 
 
-        split_points = sorted {
-            p for p in page_numbers_to_split if 1 <=p <= total_pages}
+        split_points = sorted({
+            p for p in page_numbers_to_split if 1 <=p <= total_pages
+            
+            })
 
         boundaries = split_points + [total_pages]
         
@@ -70,7 +72,7 @@ def split_pdfs(pdf_path, output_path, page_numbers_to_split):
             outfile = base.with_name(f"{base.stem}_{idx}{base.suffix or '.pdf' } ")
 
             with pymupdf.open() as split_doc:
-                split_doc.insert_pdf(doc, from_page=from_page, to_page=to_page)
+                split_doc.insert_pdf(doc, from_page=start_page, to_page=end_page)
 
                 split_doc.save(outfile)
             
