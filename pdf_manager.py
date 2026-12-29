@@ -1,3 +1,4 @@
+from curses import qiflush
 import pymupdf
 import numpy as np
 import gl_wrapper as gl
@@ -49,3 +50,33 @@ def merge_pdfs(pdf_paths: list[str], output_path: str) -> str:
         return output_path
     finally:
         merged.close()
+
+def split_pdfs(pdf_path, output_path, page_numbers_to_split):
+    base = Path(output_path)
+    output_files = []
+
+    with pymupdf.open(pdf_path) as doc:
+        total_pages = len(doc) #Get total number of pages 
+
+        split_points = sorted {
+            p for p in page_numbers_to_split if 1 <=p <= total_pages}
+
+        boundaries = split_points + [total_pages]
+        
+        start_page = 0 
+
+        for idx, end_page_1based in enumerate(boundaries, start=1):
+            end_page = end_page_1based - 1 
+            outfile = base.with_name(f"{base.stem}_{idx}{base.suffix or '.pdf' } ")
+
+            with pymupdf.open() as split_doc:
+                split.insert_pdf(doc, from_page=from_page, to_page=to_page)
+
+                split.save(outfile)
+            
+            output_files.append(str(outfile))
+            start_page = end_page + 1               
+                
+    return output_path
+
+
