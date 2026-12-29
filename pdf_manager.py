@@ -70,9 +70,9 @@ def split_pdfs(pdf_path, output_path, page_numbers_to_split):
             outfile = base.with_name(f"{base.stem}_{idx}{base.suffix or '.pdf' } ")
 
             with pymupdf.open() as split_doc:
-                split.insert_pdf(doc, from_page=from_page, to_page=to_page)
+                split_doc.insert_pdf(doc, from_page=from_page, to_page=to_page)
 
-                split.save(outfile)
+                split_doc.save(outfile)
             
             output_files.append(str(outfile))
             start_page = end_page + 1               
