@@ -4,7 +4,7 @@ from PIL import ImageFont
 from view_constants import ViewConstants
 from render_text import TextRenderer
 from file_manager import FileManager
-from helpers import draw_rect, draw_bg_cutout_rect, _measure_text
+from helpers import draw_rect, draw_bg_cutout_rect, draw_3d_bg_cutout_button, _measure_text
 from pdf_manager import load_pdf_page_texture, draw_pdf_page
 from scrollbar import ScrollBar
 
@@ -14,6 +14,7 @@ class PdfViewConstants(Enum):
     BTN_Y_OFFSET = 100
     BTN_WIDTH = 160
     BTN_HEIGHT = 38
+    BTN_3D_DEPTH = 4
     BTN_COLOR = (21/255, 101/255, 192/255, 1)  # Blue (0-1 RGBA for draw_rect)
     BTN_TEXT_COLOR = (255, 255, 255, 255)      # White (0-255 RGBA for TextRenderer)
 
@@ -57,6 +58,7 @@ class PdfViewBase:
         self.scrollbar = ScrollBar(self)
 
 
+        self.pressed_btn = None
         self.dragging_index = None
         self.drag_offset_x = 0
         self.drag_offset_y = 0
@@ -82,28 +84,32 @@ class PdfViewBase:
                     zoom=PdfViewConstants.CAROUSEL_ZOOM.value,
                 )
 
-    def _draw_select_button(self):
-        draw_bg_cutout_rect(
-            self.background,
-            self.btn_x,
-            self.btn_y,
-            self.btn_w,
-            self.btn_h,
+    def _draw_3d_button(self, rect, label: str, pressed: bool = False):
+        rx, ry, rw, rh = rect
+        depth = PdfViewConstants.BTN_3D_DEPTH.value
+        press_offset = (depth - 1) if pressed else 0
+
+        draw_3d_bg_cutout_button(
+            self.background, rx, ry, rw, rh, depth=depth, pressed=pressed
         )
 
-        label_w, label_h = _measure_text(self.btn_label, self.font)
-        label_x = self.btn_x + (self.btn_w - label_w) // 2
-        label_y = self.btn_y + (self.btn_h - label_h) // 2
+        label_w, label_h = _measure_text(label, self.font)
+        label_x = rx + (rw - label_w) // 2 + press_offset
+        label_y = ry + (rh - label_h) // 2 + press_offset
 
         self.text_renderer.font = self.font
         self.text_renderer.draw_text_over_image(
-            self.btn_label,
+            label,
             label_x,
             label_y,
             ViewConstants.WINDOW_WIDTH.value,
             ViewConstants.WINDOW_HEIGHT.value,
             color=PdfViewConstants.BTN_TEXT_COLOR.value,
         )
+
+    def _draw_select_button(self):
+        rect = (self.btn_x, self.btn_y, self.btn_w, self.btn_h)
+        self._draw_3d_button(rect, self.btn_label, pressed=(self.pressed_btn == "select"))
 
     def _draw_arrow_button(self, rect, label: str):
         rx, ry, rw, rh = rect
@@ -209,12 +215,15 @@ class PdfViewBase:
         if not self._point_in_rect(x, y, btn_rect):
             return False
 
-        if self.allow_multiple:
-            self.file_manager.open_multiple_file_dialog(title=self.dialog_title)
-        else:
-            self.file_manager.open_single_file_dialog(title=self.dialog_title)
-
-        self.on_files_selected()
+        self.pressed_btn = "select"
+        try:
+            if self.allow_multiple:
+                self.file_manager.open_multiple_file_dialog(title=self.dialog_title)
+            else:
+                self.file_manager.open_single_file_dialog(title=self.dialog_title)
+            self.on_files_selected()
+        finally:
+            self.pressed_btn = None
         return True
 
     def on_files_selected(self):
@@ -244,6 +253,7 @@ class PdfViewBase:
             self.drag_mouse_y = y
 
     def handle_mouse_release(self, x: float, y: float):
+        self.pressed_btn = None
         if self.dragging_index is None:
             return
 

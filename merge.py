@@ -37,33 +37,14 @@ class Merge(PdfViewBase):
         return self.file_manager.merge()
 
     def _draw_merge_button(self):
-        if not self.file_manager.selected_files:
+        if len(self.file_manager.selected_files) < 2:
             return
 
-        if len(self.file_manager.selected_files) < 2:
-            return 
-
-        draw_bg_cutout_rect(
-            self.background,
-            self.merge_btn_x,
-            self.merge_btn_y,
-            self.merge_btn_w,
-            self.merge_btn_h,
-        )
-
-        label = MergeConstants.BTN_LABEL.value
-        label_w, label_h = _measure_text(label, self.font)
-        label_x = self.merge_btn_x + (self.merge_btn_w - label_w) // 2
-        label_y = self.merge_btn_y + (self.merge_btn_h - label_h) // 2
-
-        self.text_renderer.font = self.font
-        self.text_renderer.draw_text_over_image(
-            label,
-            label_x,
-            label_y,
-            ViewConstants.WINDOW_WIDTH.value,
-            ViewConstants.WINDOW_HEIGHT.value,
-            color=PdfViewConstants.BTN_TEXT_COLOR.value,
+        rect = (self.merge_btn_x, self.merge_btn_y, self.merge_btn_w, self.merge_btn_h)
+        self._draw_3d_button(
+            rect,
+            MergeConstants.BTN_LABEL.value,
+            pressed=(self.pressed_btn == "merge"),
         )
 
     def draw(self):
@@ -74,7 +55,11 @@ class Merge(PdfViewBase):
         if len(self.file_manager.selected_files) >= 2:
             btn_rect = (self.merge_btn_x, self.merge_btn_y, self.merge_btn_w, self.merge_btn_h)
             if self._point_in_rect(x, y, btn_rect):
-                self.merge_pdfs()
+                self.pressed_btn = "merge"
+                try:
+                    self.merge_pdfs()
+                finally:
+                    self.pressed_btn = None
                 return None
 
         return super().handle_click(x, y)

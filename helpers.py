@@ -34,6 +34,57 @@ def draw_bg_cutout_rect(background, x: float, y: float, w: float, h: float):
     gl.disable(gl.GLConstants.BLEND)
     gl.disable(gl.GLConstants.TEXTURE_2D)
 
+def draw_3d_bg_cutout_button(
+    background,
+    x: float,
+    y: float,
+    w: float,
+    h: float,
+    depth: int = 4,
+    pressed: bool = False,
+):
+    """Draw a background-cutout button with drop shadow, extruded lip, and bevels."""
+    press_offset = (depth - 1) if pressed else 0
+    fx = x + press_offset
+    fy = y + press_offset
+
+    gl.enable(gl.GLConstants.BLEND)
+    gl.blend(
+        sfactor=gl.GLConstants.SRC_ALPHA,
+        dfactor=gl.GLConstants.ONE_MINUS_SRC_ALPHA,
+    )
+
+    if not pressed:
+        # Soft drop shadow
+        draw_rect(x + depth + 2, y + depth + 2, w, h, (0.0, 0.0, 0.0, 0.14))
+        # Solid-looking 3D bottom/right thickness lip
+        draw_rect(x + depth, y + depth, w, h, (0.0, 0.0, 0.0, 0.35))
+
+    gl.disable(gl.GLConstants.BLEND)
+
+    # Main textured button face (manages its own blend/texture state)
+    draw_bg_cutout_rect(background, fx, fy, w, h)
+
+    # Bevel edges (flip light/dark when pressed so it looks inset)
+    gl.enable(gl.GLConstants.BLEND)
+    gl.blend(
+        sfactor=gl.GLConstants.SRC_ALPHA,
+        dfactor=gl.GLConstants.ONE_MINUS_SRC_ALPHA,
+    )
+
+    bevel = 2
+    top_color = (0.0, 0.0, 0.0, 0.35) if pressed else (1.0, 1.0, 1.0, 0.38)
+    bot_color = (1.0, 1.0, 1.0, 0.25) if pressed else (0.0, 0.0, 0.0, 0.38)
+
+    # Top & left bevels
+    draw_rect(fx, fy, w, bevel, top_color)
+    draw_rect(fx, fy, bevel, h, top_color)
+    # Bottom & right bevels
+    draw_rect(fx, fy + h - bevel, w, bevel, bot_color)
+    draw_rect(fx + w - bevel, fy, bevel, h, bot_color)
+
+    gl.disable(gl.GLConstants.BLEND)
+
 def _measure_text(text: str, font):
     bbox = font.getbbox(text)
     return bbox[2] - bbox[0], bbox[3] - bbox[1]
