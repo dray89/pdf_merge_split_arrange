@@ -56,10 +56,16 @@ class Merge(PdfViewBase):
             btn_rect = (self.merge_btn_x, self.merge_btn_y, self.merge_btn_w, self.merge_btn_h)
             if self._point_in_rect(x, y, btn_rect):
                 self.pressed_btn = "merge"
-                try:
-                    self.merge_pdfs()
-                finally:
-                    self.pressed_btn = None
                 return None
 
         return super().handle_click(x, y)
+
+    def handle_mouse_release(self, x: float, y: float):
+        if self.pressed_btn == "merge":
+            self.pressed_btn = None
+            btn_rect = (self.merge_btn_x, self.merge_btn_y, self.merge_btn_w, self.merge_btn_h)
+            if self._point_in_rect(x, y, btn_rect):
+                self.merge_pdfs()
+            return
+
+        super().handle_mouse_release(x, y)

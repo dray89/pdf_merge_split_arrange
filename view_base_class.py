@@ -215,15 +215,11 @@ class PdfViewBase:
         if not self._point_in_rect(x, y, btn_rect):
             return False
 
-        self.pressed_btn = "select"
-        try:
-            if self.allow_multiple:
-                self.file_manager.open_multiple_file_dialog(title=self.dialog_title)
-            else:
-                self.file_manager.open_single_file_dialog(title=self.dialog_title)
-            self.on_files_selected()
-        finally:
-            self.pressed_btn = None
+        if self.allow_multiple:
+            self.file_manager.open_multiple_file_dialog(title=self.dialog_title)
+        else:
+            self.file_manager.open_single_file_dialog(title=self.dialog_title)
+        self.on_files_selected()
         return True
 
     def on_files_selected(self):
@@ -234,7 +230,9 @@ class PdfViewBase:
         self._draw_carousel()
 
     def handle_click(self, x: float, y: float) -> str:
-        if self.handle_select_button_click(x, y):
+        btn_rect = (self.btn_x, self.btn_y, self.btn_w, self.btn_h)
+        if self._point_in_rect(x, y, btn_rect):
+            self.pressed_btn = "select"
             return None
 
         hit_idx = self._get_thumbnail_index_at(x, y)
@@ -253,7 +251,13 @@ class PdfViewBase:
             self.drag_mouse_y = y
 
     def handle_mouse_release(self, x: float, y: float):
+        was_pressed = self.pressed_btn
         self.pressed_btn = None
+
+        if was_pressed == "select":
+            self.handle_select_button_click(x, y)
+            return
+
         if self.dragging_index is None:
             return
 
