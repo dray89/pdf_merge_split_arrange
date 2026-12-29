@@ -1,9 +1,9 @@
-from curses import qiflush
 import pymupdf
 import numpy as np
 import gl_wrapper as gl
 from helpers import draw_texture
-from pathlib import Path 
+from pathlib import Path
+
 
 def load_pdf_page_texture(pdf_path: str, page_index: int = 0, zoom: float = 1.5):
     """Render one PDF page and upload it as an OpenGL texture.
@@ -36,6 +36,7 @@ def draw_pdf_page(texture_id: int, img_w: int, img_h: int,
 
     draw_texture(texture_id, x, y, draw_w, draw_h)
 
+
 def merge_pdfs(pdf_paths: list[str], output_path: str) -> str:
     """Merge multiple PDF files in order and save to output_path."""
     if len(pdf_paths) < 2:
@@ -51,34 +52,29 @@ def merge_pdfs(pdf_paths: list[str], output_path: str) -> str:
     finally:
         merged.close()
 
+
 def split_pdfs(pdf_path, output_path, page_numbers_to_split):
     base = Path(output_path)
     output_files = []
 
     with pymupdf.open(pdf_path) as doc:
-        total_pages = len(doc) #Get total number of pages 
+        total_pages = len(doc)
 
         split_points = sorted({
-            p for p in page_numbers_to_split if 1 <=p <= total_pages
-            
-            })
-
+            p for p in page_numbers_to_split if 1 <= p < total_pages
+        })
         boundaries = split_points + [total_pages]
-        
-        start_page = 0 
 
+        start_page = 0
         for idx, end_page_1based in enumerate(boundaries, start=1):
-            end_page = end_page_1based - 1 
-            outfile = base.with_name(f"{base.stem}_{idx}{base.suffix or '.pdf' } ")
+            end_page = end_page_1based - 1
+            outfile = base.with_name(f"{base.stem}_{idx}{base.suffix or '.pdf'}")
 
             with pymupdf.open() as split_doc:
                 split_doc.insert_pdf(doc, from_page=start_page, to_page=end_page)
-
                 split_doc.save(outfile)
-            
+
             output_files.append(str(outfile))
-            start_page = end_page + 1               
-                
-    return output_path
+            start_page = end_page + 1
 
-
+    return output_files

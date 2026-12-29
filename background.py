@@ -23,7 +23,7 @@ class BackgroundConstants(Enum):
     # Card appearance
     CARD_BG = (1, 1, 1, 1)  # White
     SHADOW_LAYERS = 3
-    SHADOW_COLOR = (32/255, 160/255, 140/255, 1.0)  # Teal shadow
+    SHADOW_COLOR = (0.05, 0.07, 0.12, 1.0)  # Cool slate shadow (matches WelcomeConstants.HERO_SHADOW_COLOR)
     EDGE_PIXELS = .5
 
 class Background:

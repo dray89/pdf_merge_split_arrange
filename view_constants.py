@@ -24,7 +24,6 @@ class ViewConstants(Enum):
     # Card appearance
     CARD_BG = (1, 1, 1, 1)  # White
     SHADOW_LAYERS = 3
-    SHADOW_COLOR =  (32/255, 160/255, 140/255, 255) # Dark teal with variable alpha
 
     # Typography
     FONT_TYPE = "verdana.ttf"  # Default font for all text rendering
