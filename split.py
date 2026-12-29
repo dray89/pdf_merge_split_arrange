@@ -1,6 +1,6 @@
 from enum import Enum
 import pymupdf
-from view_constants import ViewConstants
+from view_constants import ViewConstants, AppConstants
 from view_base_class import PdfViewBase, PdfViewConstants
 from helpers import draw_rect, draw_3d_bg_cutout_button, _measure_text
 from pdf_manager import load_pdf_page_texture, draw_pdf_page
@@ -61,6 +61,8 @@ class Split(PdfViewBase):
         self.page_numbers_to_split = []  # Sorted 1-based "split after page N" markers
         self.dropdown_open = False
         self.dropdown_scroll = 0
+        self.dragging_dropdown_scrollbar = False
+        self.dropdown_drag_offset_y = 0
         self.hover_page = None
 
     def split_pdf(self):
@@ -102,7 +104,7 @@ class Split(PdfViewBase):
         cx, cy = px, py
         items = []
         for p in self.page_numbers_to_split:
-            label = f"p. {p}"
+            label = f"{p} | {p + 1}"
             tw, _ = _measure_text(label, self.font)
             cw = pad + tw + 8 + close_s + 6
             if cx + cw > max_x and cx > px:
@@ -123,6 +125,43 @@ class Split(PdfViewBase):
             last_y = ViewConstants.CARD_Y.value + SplitConstants.CHIPS_Y_OFFSET.value + 60
         return (px, last_y, SplitConstants.PANEL_W.value, SplitConstants.DROPDOWN_H.value)
 
+    def _dropdown_max_scroll(self) -> int:
+        return max(0, (self.total_pages - 1) - SplitConstants.DROPDOWN_VISIBLE_ROWS.value)
+
+    def _dropdown_scrollbar_rects(self):
+        """Return (track_rect, thumb_rect) for the dropdown scrollbar, or (None, None)."""
+        if not self.dropdown_open or self.total_pages <= 1:
+            return None, None
+        max_scroll = self._dropdown_max_scroll()
+        if max_scroll <= 0:
+            return None, None
+
+        dx, dy, dw, dh = self._dropdown_header_rect()
+        vis = SplitConstants.DROPDOWN_VISIBLE_ROWS.value
+        total_items = self.total_pages - 1
+        list_y = dy + dh + 4
+        list_h = vis * SplitConstants.DROPDOWN_ROW_H.value
+        sb_w = AppConstants.SCROLLBAR_WIDTH.value
+        track_rect = (dx + dw - sb_w, list_y, sb_w, list_h)
+
+        visible_ratio = min(1.0, vis / total_items)
+        thumb_h = max(AppConstants.SCROLLBAR_MIN_THUMB_HEIGHT.value, list_h * visible_ratio)
+        scroll_ratio = self.dropdown_scroll / max_scroll
+        thumb_y = list_y + (list_h - thumb_h) * scroll_ratio
+        thumb_rect = (dx + dw - sb_w, thumb_y, sb_w, thumb_h)
+        return track_rect, thumb_rect
+
+    def _set_dropdown_scroll_from_thumb_y(self, thumb_y: float):
+        track_rect, thumb_rect = self._dropdown_scrollbar_rects()
+        if track_rect is None:
+            return
+        max_scroll = self._dropdown_max_scroll()
+        usable_h = track_rect[3] - thumb_rect[3]
+        if usable_h <= 0:
+            return
+        ratio = max(0.0, min(1.0, (thumb_y - track_rect[1]) / usable_h))
+        self.dropdown_scroll = int(round(ratio * max_scroll))
+
     def _get_dropdown_row_rects(self):
         """Return list of (page_num, row_rect) for the currently visible dropdown slice."""
         if not self.dropdown_open or self.total_pages <= 1:
@@ -131,12 +170,13 @@ class Split(PdfViewBase):
         dx, dy, dw, dh = self._dropdown_header_rect()
         row_h = SplitConstants.DROPDOWN_ROW_H.value
         vis = SplitConstants.DROPDOWN_VISIBLE_ROWS.value
-        max_page = self.total_pages - 1  # Cannot split after the last page
-        start_idx = max(0, min(max(0, max_page - vis), self.dropdown_scroll))
+        max_page = self.total_pages - 1
+        start_idx = max(0, min(self._dropdown_max_scroll(), self.dropdown_scroll))
         pages = range(start_idx + 1, min(max_page, start_idx + vis) + 1)
 
+        row_w = dw - AppConstants.SCROLLBAR_WIDTH.value if self._dropdown_max_scroll() > 0 else dw
         list_y = dy + dh + 4
-        return [(p, (dx, list_y + i * row_h, dw, row_h)) for i, p in enumerate(pages)]
+        return [(p, (dx, list_y + i * row_h, row_w, row_h)) for i, p in enumerate(pages)]
 
     def on_files_selected(self):
         if not self.file_manager.selected_files:
@@ -147,6 +187,7 @@ class Split(PdfViewBase):
         self.page_numbers_to_split = []
         self.dropdown_open = False
         self.dropdown_scroll = 0
+        self.dragging_dropdown_scrollbar = False
         self.hover_page = None
         self._set_viewer_page(0)
 
@@ -234,7 +275,7 @@ class Split(PdfViewBase):
 
         self.text_renderer.font = self.font
         self.text_renderer.draw_text_over_image(
-            "Selected split points (split after):",
+            "Selected split points:",
             px, header_y, w_win, h_win,
             color=PdfViewConstants.TEXT_COLOR.value,
         )
@@ -251,7 +292,7 @@ class Split(PdfViewBase):
         for p, (cx, cy, cw, ch), (xx, xy, xs, _) in chips:
             draw_3d_bg_cutout_button(self.background, cx, cy, cw, ch, depth=3, pressed=False)
             self.text_renderer.draw_text_over_image(
-                f"p. {p}",
+                f"{p} | {p + 1}",
                 cx + SplitConstants.CHIP_PAD_X.value,
                 cy + 7,
                 w_win, h_win,
@@ -268,7 +309,7 @@ class Split(PdfViewBase):
         arrow = "^" if self.dropdown_open else "v"
         self._draw_3d_button(
             (dx, dy, dw, dh),
-            f"Split after page...  {arrow}",
+            f"Split between pages...  {arrow}",
             pressed=self.dropdown_open,
         )
 
@@ -298,10 +339,15 @@ class Split(PdfViewBase):
 
             mark = "[x] " if is_selected else "[ ] "
             self.text_renderer.draw_text_over_image(
-                f"{mark}Page {p}",
+                f"{mark}Between {p} & {p + 1}",
                 rx + 12, ry + 7, w_win, h_win,
                 color=PdfViewConstants.TEXT_COLOR.value,
             )
+
+        track_rect, thumb_rect = self._dropdown_scrollbar_rects()
+        if track_rect is not None:
+            draw_rect(*track_rect, AppConstants.SCROLLBAR_TRACK_COLOR.value)
+            draw_rect(*thumb_rect, AppConstants.SCROLLBAR_THUMB_COLOR.value)
 
     def draw(self):
         self._draw_select_button()
@@ -331,13 +377,24 @@ class Split(PdfViewBase):
                 self.dropdown_open = not self.dropdown_open
                 return None
 
-            # 3. Dropdown rows toggle page selection and preview it
+            # 3. Dropdown scrollbar (thumb drag or track jump)
+            track_rect, thumb_rect = self._dropdown_scrollbar_rects()
+            if track_rect is not None and self._point_in_rect(x, y, track_rect):
+                if self._point_in_rect(x, y, thumb_rect):
+                    self.dragging_dropdown_scrollbar = True
+                    self.dropdown_drag_offset_y = y - thumb_rect[1]
+                else:
+                    target_thumb_y = y - thumb_rect[3] / 2
+                    self._set_dropdown_scroll_from_thumb_y(target_thumb_y)
+                return None
+
+            # 4. Dropdown rows toggle page selection and preview it
             for p, row_rect in self._get_dropdown_row_rects():
                 if self._point_in_rect(x, y, row_rect):
                     self._toggle_split_page(p)
                     return None
 
-            # 4. Prev / Next viewer buttons
+            # 5. Prev / Next viewer buttons
             prev_rect, next_rect, _, _ = self._nav_rects()
             if self._point_in_rect(x, y, prev_rect):
                 self.pressed_btn = "prev"
@@ -353,6 +410,10 @@ class Split(PdfViewBase):
         return super().handle_click(x, y)
 
     def handle_mouse_move(self, x: float, y: float):
+        if self.dragging_dropdown_scrollbar:
+            self._set_dropdown_scroll_from_thumb_y(y - self.dropdown_drag_offset_y)
+            return
+
         self.hover_page = None
         for p, row_rect in self._get_dropdown_row_rects():
             if self._point_in_rect(x, y, row_rect):
@@ -361,6 +422,10 @@ class Split(PdfViewBase):
         super().handle_mouse_move(x, y)
 
     def handle_mouse_release(self, x: float, y: float):
+        if self.dragging_dropdown_scrollbar:
+            self.dragging_dropdown_scrollbar = False
+            return
+
         if self.pressed_btn == "split":
             self.pressed_btn = None
             if self._point_in_rect(x, y, self._split_btn_rect()):
@@ -385,7 +450,7 @@ class Split(PdfViewBase):
 
     def handle_scroll(self, yoffset: float):
         if self.dropdown_open and self.total_pages > 1:
-            max_scroll = max(0, (self.total_pages - 1) - SplitConstants.DROPDOWN_VISIBLE_ROWS.value)
+            max_scroll = self._dropdown_max_scroll()
             self.dropdown_scroll = int(max(0, min(max_scroll, self.dropdown_scroll - yoffset)))
             return
         super().handle_scroll(yoffset)
