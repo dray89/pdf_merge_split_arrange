@@ -5,9 +5,9 @@
 ## Features
 
 ### Currently Implemented
-- **Welcome Screen (`welcome.py`)** — Floating app icon, rendered title/subtitle text, decorative pillar cutouts revealing the live background texture, and a link to the EULA screen.
+- **Welcome Screen (`welcome.py`)** — 3D-rendered floating app icon and decorative pillar cutouts revealing the live background texture, rendered title/subtitle text, and a link to the EULA screen.
 - **Shared Manipulation View (`view_base_class.py`)** — Common base class (`PdfViewBase`) inherited by `Merge`, `Split`, and `Arrange`:
-  - Background-cutout file selection button (`draw_bg_cutout_rect`) supporting single- or multi-file selection via native OS dialogs (`tkinter.filedialog`).
+  - 3D-rendered background-cutout buttons (`draw_3d_bg_cutout_button`) with drop shadows, bevel highlights, and visible press/release depression feedback supporting single- or multi-file selection via native OS dialogs (`tkinter.filedialog`).
   - **4-column PDF thumbnail grid** rendering the first page of each selected PDF using PyMuPDF, cached as OpenGL textures.
   - **Drag-and-drop reordering** with a drop-slot highlight, floating dragged preview, and in-place reordering of `file_manager.selected_files`.
   - **Vertical scrolling** with card scissor clipping and scrollbar managed by `app.py`.
@@ -51,7 +51,7 @@ pdf_arranger_project/
 ├── view_base_class.py      # PdfViewBase: shared button, thumbnail grid & drag-and-drop
 ├── file_manager.py         # Native open/save dialogs and selected file list
 ├── pdf_manager.py          # PyMuPDF page-to-texture rendering & merge_pdfs()
-├── welcome.py              # Welcome screen with pillar cutouts & EULA link
+├── welcome.py              # Welcome screen with 3D icon, pillar cutouts & EULA link
 ├── merge.py                # Merge view (multi-file selection & drag-to-reorder)
 ├── split.py                # Split view (in progress)
 ├── arrange.py              # Arrange view (in progress)
@@ -61,7 +61,7 @@ pdf_arranger_project/
 ├── background.py           # Background texture and white card container
 ├── render_text.py          # Pillow-to-OpenGL text renderer
 ├── scrollbar.py            # Reusable scrollbar helper
-├── helpers.py              # Drawing utilities, text measurement & draw_bg_cutout_rect()
+├── helpers.py              # Drawing utilities, text measurement, draw_bg_cutout_rect() & draw_3d_bg_cutout_button()
 ├── gl_wrapper.py           # OpenGL wrapper and texture helpers
 ├── glfw_wrapper.py         # GLFW wrapper
 ├── gui.py                  # Window initialization
