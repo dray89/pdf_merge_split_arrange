@@ -261,6 +261,11 @@ class App:
         yoffset : float
             Vertical scroll amount (positive = scroll up, negative = scroll down).
         """
+        # Let the active view consume scroll events first (e.g., an open dropdown)
+        current_view = self.view_manager.get_current_view()
+        if hasattr(current_view, "handle_scroll") and current_view.handle_scroll(yoffset):
+            return
+
         # Update scroll offset (inverted: positive yoffset = scroll up = decrease offset)
         self.scroll_offset -= yoffset * AppConstants.SCROLL_SPEED.value
 
@@ -268,7 +273,6 @@ class App:
         card_height = ViewConstants.CARD_HEIGHT.value
 
         # Get content height from current view if available
-        current_view = self.view_manager.get_current_view()
         if hasattr(current_view, "get_content_height"):
             self.content_height = current_view.get_content_height()   # Default to card height
         else:

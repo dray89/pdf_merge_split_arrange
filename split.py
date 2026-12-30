@@ -171,7 +171,7 @@ class Split(PdfViewBase):
         row_h = SplitConstants.DROPDOWN_ROW_H.value
         vis = SplitConstants.DROPDOWN_VISIBLE_ROWS.value
         max_page = self.total_pages - 1
-        start_idx = max(0, min(self._dropdown_max_scroll(), self.dropdown_scroll))
+        start_idx = max(0, min(self._dropdown_max_scroll(), int(self.dropdown_scroll)))
         pages = range(start_idx + 1, min(max_page, start_idx + vis) + 1)
 
         row_w = dw - AppConstants.SCROLLBAR_WIDTH.value if self._dropdown_max_scroll() > 0 else dw
@@ -451,6 +451,7 @@ class Split(PdfViewBase):
     def handle_scroll(self, yoffset: float):
         if self.dropdown_open and self.total_pages > 1:
             max_scroll = self._dropdown_max_scroll()
-            self.dropdown_scroll = int(max(0, min(max_scroll, self.dropdown_scroll - yoffset)))
-            return
+            self.dropdown_scroll = max(0.0, min(float(max_scroll), self.dropdown_scroll - yoffset))
+            return True
         super().handle_scroll(yoffset)
+        return False
