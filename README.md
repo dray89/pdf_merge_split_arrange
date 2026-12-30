@@ -17,18 +17,18 @@
   - **Drag-and-drop reordering** with a drop-slot highlight, floating dragged preview, and in-place reordering of `file_manager.selected_files`.
   - **Vertical scrolling** with card scissor clipping and scrollbar managed by `app.py`.
 - **PDF Merging (`pdf_manager.py`, `file_manager.py`, `merge.py`)** — Combines selected PDFs in their chosen order using `pymupdf` (`merge_pdfs()` and `FileManager.merge()` with a Save dialog).
+- **PDF Splitting (`pdf_manager.py`, `file_manager.py`, `split.py`)** — Splits a selected PDF into separate files at user-chosen page boundaries (`split_pdfs()` and `FileManager.split()` with a Save dialog):
+  - 3D `Split PDF` button alongside `Select PDF`.
+  - Thick 3D-framed single-page PDF viewer with `< Prev` / `Page X / Y` / `Next >` navigation.
+  - Multi-select dropdown listing exact cut points (`Between p & p+1`, covering pages `1` to `total_pages - 1` so the first or last page can be isolated cleanly) with an interactive scrollbar and trackpad/wheel scrolling.
+  - Wrapping 3D-shaded selection chips (`p | p+1`) with clickable corner `x` buttons to remove cut points.
 - **EULA Screen (`eula.py`)** — Displays the End User License Agreement with a back button returning to the welcome screen.
-
-### In Progress
-- **Split View (`split.py`)** — Inherits the file selector and thumbnail grid; page-splitting logic (`FileManager.split()`) is stubbed.
-- **Arrange View (`arrange.py`)** — Inherits the file selector and thumbnail grid; page-level reordering/rotation logic (`FileManager.rearrange()`) is stubbed.
-- **History View (`history.py`)** — Template stub ready for operation history tracking.
 
 ## Tech Stack
 - **Python 3**
 - **GLFW** (`glfw`) — Window management and input callbacks (click, release, mouse move, trackpad/wheel scroll, keyboard)
 - **PyOpenGL** (`PyOpenGL`) & **PyGLM** (`pyglm`) — Custom 2D card, texture, and cutout rendering
-- **PyMuPDF** (`pymupdf`) — Rendering PDF pages to bitmaps and merging documents
+- **PyMuPDF** (`pymupdf`) — Rendering PDF pages to bitmaps, merging, and splitting documents
 - **Pillow** (`pillow`) & **NumPy** (`numpy`) — Text/image handling and pixel buffer conversion
 - **Tkinter** (standard library) — Lightweight native OS open/save file dialogs
 
@@ -55,10 +55,10 @@ pdf_arranger_project/
 ├── view_manager.py         # View registry and screen switching
 ├── view_base_class.py      # PdfViewBase: shared button, thumbnail grid & drag-and-drop
 ├── file_manager.py         # Native open/save dialogs and selected file list
-├── pdf_manager.py          # PyMuPDF page-to-texture rendering & merge_pdfs()
+├── pdf_manager.py          # PyMuPDF page-to-texture rendering, merge_pdfs() & split_pdfs()
 ├── welcome.py              # Welcome screen with 3D icon, pillar cutouts & EULA link
 ├── merge.py                # Merge view (multi-file selection & drag-to-reorder)
-├── split.py                # Split view (in progress)
+├── split.py                # Split view (single-page viewer, cut-point dropdown & PDF splitting)
 ├── arrange.py              # Arrange view (in progress)
 ├── history.py              # History view (stub)
 ├── eula.py                 # End User License Agreement screen
@@ -78,5 +78,6 @@ pdf_arranger_project/
 
 ## Notes
 - Drag-and-drop reordering modifies `file_manager.selected_files` in place; cached textures in `self.thumbnails` are keyed by file path so pages are not re-rendered when reordered.
-- Scrolling is owned by `app.py`, which queries `get_content_height()` on the active view, translates the OpenGL matrix, clips content to the card area, and draws the scrollbar when content exceeds the card height.
+- Scrolling is owned by `app.py`, which forwards wheel/trackpad scroll events to `current_view.handle_scroll(yoffset)` first (so internal scrollable controls like the Split dropdown consume them), and otherwise queries `get_content_height()`, clips content to the card area, and draws the card scrollbar when content exceeds the card height.
+- Sidebar menu enum names in `menu.py` (`MenuItems`) must match `Views` in `view_manager.py` (e.g., `ARRANGE = "Rearrange"` maps to `Views.ARRANGE`).
 - In `render_text.py`, `draw_text_over_image()` expects texture cleanup (`glDeleteTextures([tex_id])`) when creating per-frame text textures to avoid GPU memory growth.
