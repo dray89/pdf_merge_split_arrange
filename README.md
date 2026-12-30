@@ -1,11 +1,10 @@
 # Arrange
+**Arrange** is a lightweight desktop PDF utility built with Python, OpenGL, GLFW, and PyMuPDF (`pymupdf`). It runs locally on your machine with a custom GPU-rendered card interface for merging, splitting, and arranging PDF files.
 
 <img width="1015" height="803" alt="Screenshot 2026-12-29 090347" src="https://github.com/user-attachments/assets/4a2b735a-7429-4f23-bda7-6c59008797fd" />
 <img width="1021" height="806" alt="Screenshot 2026-12-29 170415" src="https://github.com/user-attachments/assets/66aa4ab8-c29f-43d6-9b05-8aadd7b66463" />
 <img width="1017" height="803" alt="Screenshot 2026-12-29 154256" src="https://github.com/user-attachments/assets/e28064ac-b0e3-4159-bacf-dd90390e30e9" />
 <img width="1017" height="806" alt="Screenshot 2026-12-30 164451" src="https://github.com/user-attachments/assets/6e4f52ac-ad16-451a-9cb0-7ab59edbd858" />
-
-**Arrange** is a lightweight desktop PDF utility built with Python, OpenGL, GLFW, and PyMuPDF (`pymupdf`). It runs locally on your machine with a custom GPU-rendered card interface for merging, splitting, and arranging PDF files.
 
 ## Features
 
