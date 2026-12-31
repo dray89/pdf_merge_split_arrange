@@ -66,7 +66,6 @@ class MenuItems(Enum):
     MERGE = "Merge"
     SPLIT = "Split"
     ARRANGE = "Rearrange"
-    HISTORY = "History"
     CONTACT = "Contact"
 
 

@@ -1,7 +1,7 @@
 import os
 import tkinter as tk
 from tkinter import filedialog
-from pdf_manager import merge_pdfs, split_pdfs
+from pdf_manager import merge_pdfs, split_pdfs, rearrange_pdf
 
 
 class FileManager:
@@ -77,5 +77,17 @@ class FileManager:
 
         return split_pdfs(self.selected_files[0], output_path, page_numbers_to_split)
 
-    def rearrange(self):
-        pass
+    def rearrange(self, page_order: list[int]):
+        """Prompt for a save location and save the selected PDF with reordered pages."""
+        if not self.selected_files or not page_order:
+            return None
+
+        base_name = os.path.splitext(os.path.basename(self.selected_files[0]))[0]
+        output_path = self.save_pdf(
+            title="Save rearranged PDF as",
+            default_name=f"{base_name}_rearranged.pdf",
+        )
+        if not output_path:
+            return None
+
+        return rearrange_pdf(self.selected_files[0], output_path, page_order)

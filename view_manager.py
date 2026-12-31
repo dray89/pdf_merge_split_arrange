@@ -16,7 +16,6 @@ class Views(Enum):
     MERGE = Merge
     SPLIT = Split
     ARRANGE = Arrange
-    HISTORY = History 
     EULA = Eula
 
 class ViewManager:

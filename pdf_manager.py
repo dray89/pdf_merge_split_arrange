@@ -78,3 +78,24 @@ def split_pdfs(pdf_path, output_path, page_numbers_to_split):
             start_page = end_page + 1
 
     return output_files
+
+
+def load_all_pdf_page_textures(pdf_path: str, zoom: float = 0.5) -> list[tuple[int, int, int]]:
+    """Render every page of a PDF once and return [(texture_id, w, h), ...]."""
+    textures = []
+    with pymupdf.open(pdf_path) as doc:
+        for page in doc:
+            pix = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), alpha=True)
+            img_array = np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width, 4)
+            img_array = np.flipud(img_array)
+            tex_id = gl.load_texture_from_array(img_array)
+            textures.append((tex_id, pix.width, pix.height))
+    return textures
+
+
+def rearrange_pdf(pdf_path: str, output_path: str, page_order: list[int]) -> str:
+    """Save a copy of pdf_path with pages in the given 0-based page_order."""
+    with pymupdf.open(pdf_path) as doc:
+        doc.select(page_order)
+        doc.save(output_path)
+    return output_path

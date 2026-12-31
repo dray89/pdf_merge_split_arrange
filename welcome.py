@@ -20,7 +20,7 @@ class WelcomeConstants(Enum):
     TEXT_SUBTITLE = (113, 128, 150, 255)  # Gray for subtitle #718096
     TEXT_BODY = (74, 85, 104, 255)  # Medium gray for body #4a5568
     TEXT_ACCENT = (21, 101, 192, 255)  # Blue accent color
-    TEXT_LINK = (21, 101, 192, 255)  # Blue link color
+    TEXT_LINK = (78, 27, 16, 255)  # Matches EULA title/heading color
     TITLE_FONT_SIZE = 20
     SUBTITLE_FONT_SIZE = 16
     EULA_FONT_SIZE = 11
