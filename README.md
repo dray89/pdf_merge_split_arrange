@@ -21,6 +21,11 @@
   - Thick 3D-framed single-page PDF viewer with `< Prev` / `Page X / Y` / `Next >` navigation.
   - Multi-select dropdown listing exact cut points (`Between p & p+1`, covering pages `1` to `total_pages - 1` so the first or last page can be isolated cleanly) with an interactive scrollbar and trackpad/wheel scrolling.
   - Wrapping 3D-shaded selection chips (`p | p+1`) with clickable corner `x` buttons to remove cut points.
+- **PDF Rearranging (`pdf_manager.py`, `file_manager.py`, `arrange.py`)** — Reorders pages of a selected PDF visually and saves the new order (`load_all_pdf_page_textures()`, `rearrange_pdf()`, and `FileManager.rearrange()` with a Save dialog):
+  - 4-column scrollable thumbnail grid displaying every page of the selected PDF, rendered once and cached as OpenGL textures.
+  - Drag-and-drop page reordering with a drop-slot highlight, floating dragged preview, and in-place updates to `page_order`.
+  - Captions showing both the new position and original page number (`Page X (Page Y)`), paired with a right-aligned note (`"Original page number in parenthesis"`) aligned to the last column.
+  - 3D `Save PDF` button alongside `Select PDF` to export the rearranged document.
 - **EULA Screen (`eula.py`)** — Displays the End User License Agreement with a back button returning to the welcome screen.
 
 ## Tech Stack
